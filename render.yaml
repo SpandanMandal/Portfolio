@@ -1,0 +1,16 @@
+services:
+  - type: web
+    name: spandan-mandal-portfolio
+    runtime: static
+    staticPublishPath: .
+    headers:
+      - path: /dont_add_any_talk_c9059d2f-jpg-frames/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+      - path: /beat-sync-photos/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
