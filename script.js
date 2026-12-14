@@ -406,7 +406,7 @@
     let beatElapsedSec = 0;
     let beatLastNow = performance.now();
 
-    let beatSoundOn = false;
+    let beatSoundOn = true;
     let bAudioCtx = null;
     let bMaster = null;
     let bMediaDest = null;
@@ -428,7 +428,7 @@
         }
       }
       if (bAudioCtx.state === "suspended") {
-        await bAudioCtx.resume();
+        bAudioCtx.resume().catch(() => {});
       }
       if (beatBuffer) return beatBuffer;
       if (!beatLoadingAudio) {
@@ -643,35 +643,56 @@
       requestAnimationFrame(renderBeatBox);
     }
 
-    async function toggleBeatBoxSound() {
-      beatSoundOn = !beatSoundOn;
+    async function toggleBeatBoxSound(forceState) {
+      const nextState = typeof forceState === "boolean" ? forceState : !beatSoundOn;
+      beatSoundOn = nextState;
       if (beatSoundBtn) {
-        beatSoundBtn.textContent = beatSoundOn ? "Loading..." : "Sound: Off";
+        beatSoundBtn.textContent = beatSoundOn ? "Sound: On" : "Sound: Off";
         beatSoundBtn.classList.toggle("is-on", beatSoundOn);
       }
 
       if (beatSoundOn) {
         const buf = await ensureBeatBuffer();
-        if (buf && beatSoundOn) {
+        if (bAudioCtx && bAudioCtx.state === "suspended") {
+          try { await bAudioCtx.resume(); } catch (_) {}
+        }
+        if (buf && beatSoundOn && bAudioCtx?.state === "running") {
           startBeatAudioAt(beatElapsedSec);
-          if (beatSoundBtn) beatSoundBtn.textContent = "Sound: On";
-        } else {
-          beatSoundOn = false;
-          if (beatSoundBtn) {
-            beatSoundBtn.textContent = "Sound: Off";
-            beatSoundBtn.classList.remove("is-on");
-          }
         }
       } else {
         stopBeatAudio();
-        if (beatSoundBtn) beatSoundBtn.textContent = "Sound: Off";
       }
     }
 
+    async function unlockDefaultAudio() {
+      if (!beatSoundOn) return;
+      const buf = await ensureBeatBuffer();
+      if (bAudioCtx && bAudioCtx.state === "suspended") {
+        try { await bAudioCtx.resume(); } catch (_) {}
+      }
+      if (buf && beatSoundOn && bAudioCtx?.state === "running" && !beatSource) {
+        startBeatAudioAt(beatElapsedSec);
+      }
+    }
+
+    ["pointerdown", "keydown", "touchstart"].forEach((evt) => {
+      window.addEventListener(evt, (e) => {
+        if (e.target && e.target.closest && e.target.closest("#about-beat-sound")) return;
+        unlockDefaultAudio();
+      }, { passive: true });
+    });
+
     beatBox?.addEventListener("click", (e) => {
       if (e.target && e.target.closest("#about-beat-export")) return;
+      if (!e.target?.closest("#about-beat-sound") && beatSoundOn && (!beatSource || bAudioCtx?.state !== "running")) {
+        unlockDefaultAudio();
+        return;
+      }
       toggleBeatBoxSound();
     });
+
+    // Preload and attempt immediate default audio start
+    unlockDefaultAudio();
 
     beatExportBtn?.addEventListener("click", async (e) => {
       e.stopPropagation();
